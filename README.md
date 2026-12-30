@@ -169,12 +169,27 @@ kubectl get pods --all-namespaces |  awk '{if ($4 == "Completed") system ("kubec
 kubectl get po -A --sort-by=.metadata.creationTimestamp | grep -vE 'Completed|Running'
 ```
 
+### Alias: list / delete Non Running pods (all namespaces) ###
+knr = list, kdelnr = delete. Run knr first: kdelnr has no confirmation and also matches Pending, ContainerCreating and Init:* pods (avoid it during a rollout). Pods without a controller are not recreated.
+```
+cat >> ~/.bashrc <<'EOT'
+alias knr='kubectl get pods -A --no-headers | grep -Ev "Running|Completed"'
+alias kdelnr='kubectl get pods -A --no-headers | grep -Ev "Running|Completed" | awk "{print \$1,\$2}" | xargs -r -n2 kubectl delete pod --wait=false -n'
+alias kdelfailed='kubectl delete pods -A --field-selector=status.phase=Failed'
+EOT
+source ~/.bashrc
+```
+Safer option, only phase Failed (Evicted, Error), supports dry run:
+```
+kdelfailed --dry-run=client
+```
+
 ### Additional methods to remove Failed, Pending, Evicted, and all 'Non-Running' pods: ###
 ```
+# phase Failed includes Evicted and Error pods
 oc delete pod --field-selector=status.phase==Failed --all-namespaces
 oc delete pod --field-selector=status.phase==Pending --all-namespaces
-oc delete pod --field-selector=status.phase==Evicted --all-namespaces
-oc get pods --all-namespaces |  awk '{if ($4 != "Running") system ("oc delete pod " $2 " -n " $1 )}'
+oc get pods --all-namespaces --no-headers | awk '{if ($4 != "Running" && $4 != "Completed") system ("oc delete pod " $2 " -n " $1 )}'
 ```
 
 ### Delete Evicted pods ### 
